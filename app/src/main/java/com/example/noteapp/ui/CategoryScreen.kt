@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.noteapp.data.ALL_CATEGORIES
+import com.example.noteapp.data.Category
 
 private const val MAX_CATEGORY_LENGTH = 30
 
@@ -57,6 +60,8 @@ fun CategoryScreen(viewModel: NoteViewModel, onBack: () -> Unit) {
     val categories by viewModel.categories.collectAsState()
     val categoryCounts by viewModel.categoryCounts.collectAsState()
     var newCategory by remember { mutableStateOf("") }
+    // Category người dùng vừa bấm xoá, đang chờ trả lời Có/Không. null = không có hộp thoại.
+    var categoryToDelete by remember { mutableStateOf<Category?>(null) }
 
     val trimmed = newCategory.trim()
     // Trùng tên (không phân biệt hoa/thường) hoặc trùng chữ "Tất cả" dùng cho bộ lọc.
@@ -71,6 +76,41 @@ fun CategoryScreen(viewModel: NoteViewModel, onBack: () -> Unit) {
             viewModel.addCategory(trimmed, "#90CAF9")
             newCategory = ""
         }
+    }
+
+    categoryToDelete?.let { cat ->
+        val usedBy = categoryCounts[cat.name] ?: 0
+        AlertDialog(
+            onDismissRequest = { categoryToDelete = null },   // chạm ngoài / nút Back = Không
+            title = { Text("Xoá category?") },
+            text = {
+                Text(
+                    buildString {
+                        append("Bạn có chắc muốn xoá category \"${cat.name}\" không?")
+                        if (usedBy > 0) {
+                            append("\n\n$usedBy ghi chú đang dùng category này vẫn được giữ lại, ")
+                            append("chỉ category bị xoá khỏi danh sách.")
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    // Đang lọc đúng category sắp xoá thì quay về "Tất cả", tránh để
+                    // danh sách trống với bộ lọc không còn tồn tại.
+                    if (viewModel.selectedCategory.value == cat.name) {
+                        viewModel.onCategorySelected(ALL_CATEGORIES)
+                    }
+                    viewModel.deleteCategory(cat)
+                    categoryToDelete = null
+                }) {
+                    Text("Có, xoá", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { categoryToDelete = null }) { Text("Không") }
+            }
+        )
     }
 
     Scaffold(
@@ -197,7 +237,7 @@ fun CategoryScreen(viewModel: NoteViewModel, onBack: () -> Unit) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { viewModel.deleteCategory(cat) }) {
+                                IconButton(onClick = { categoryToDelete = cat }) {
                                     Icon(
                                         Icons.Default.Delete,
                                         contentDescription = "Xoá category",
