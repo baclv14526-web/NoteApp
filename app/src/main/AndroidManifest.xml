@@ -56,6 +56,11 @@
             android:name=".util.ReminderReceiver"
             android:exported="false" />
 
+        <!-- Xoá vĩnh viễn ghi chú tự huỷ khi đến hạn (kể cả lúc app đang đóng) -->
+        <receiver
+            android:name=".util.ExpiryReceiver"
+            android:exported="false" />
+
         <!-- Đặt lại các nhắc nhở còn hiệu lực sau khi máy khởi động lại,
              vì AlarmManager bị hệ thống huỷ sạch mỗi lần reboot. -->
         <receiver

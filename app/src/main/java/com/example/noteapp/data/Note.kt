@@ -18,6 +18,9 @@ import androidx.room.PrimaryKey
  * - isLocked: ghi chú "bí mật" — ẩn title/content ở danh sách chính và trên
  *   Widget, yêu cầu nhập đúng PIN 6 số (chung cho cả app, xem PinManager)
  *   trước khi mở xem hoặc sửa.
+ * - expireAt: thời điểm (epoch millis) ghi chú TỰ HUỶ. Khi đến giờ, ghi chú bị xoá
+ *   vĩnh viễn ngay (không vào thùng rác, không hỏi lại). null = không tự huỷ.
+ *   Xem NoteRepository.purgeExpiredNotes và ExpiryScheduler.
  * - editCount: số lần ghi chú đã được lưu/sửa kể từ lúc tạo (không tính lần
  *   tạo đầu tiên). Tăng tự động trong NoteRepository.save() mỗi khi note đã
  *   tồn tại (có id > 0) được lưu lại.
@@ -38,6 +41,7 @@ data class Note(
     val reminderAt: Long? = null,
     val isLocked: Boolean = false,
     val editCount: Int = 0,
+    val expireAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {

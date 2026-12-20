@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import com.example.noteapp.util.ExpiryScheduler
+import com.example.noteapp.util.ReminderScheduler
 import com.example.noteapp.widget.WidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -102,12 +104,45 @@ class NoteRepository(private val dao: NoteDao, private val applicationContext: C
     /** Xoá vĩnh viễn một ghi chú (dùng trong màn Thùng rác). */
     suspend fun deletePermanently(note: Note) {
         dao.delete(note)
+        // Ghi chú không còn thì báo thức nhắc nhở / tự huỷ của nó cũng phải huỷ theo.
+        ReminderScheduler.cancel(applicationContext, note.id)
+        ExpiryScheduler.cancel(applicationContext, note.id)
         WidgetUpdater.refresh(applicationContext)
     }
 
     suspend fun emptyTrash() {
         dao.emptyTrash()
         WidgetUpdater.refresh(applicationContext)
+    }
+
+    // ── Ghi chú tự huỷ ──────────────────────────────────────────────────────
+
+    /**
+     * Xoá vĩnh viễn NGAY mọi ghi chú đã quá hạn tự huỷ: không vào thùng rác, không hỏi
+     * xác nhận. Trả về số ghi chú đã xoá. An toàn khi gọi nhiều lần (không có gì hết hạn
+     * thì chỉ là 1 câu SELECT rất nhẹ).
+     */
+    suspend fun purgeExpiredNotes(): Int {
+        val now = System.currentTimeMillis()
+        val ids = dao.getExpiredIds(now)
+        if (ids.isEmpty()) return 0
+        dao.deleteExpired(now)
+        ids.forEach {
+            ReminderScheduler.cancel(applicationContext, it)
+            ExpiryScheduler.cancel(applicationContext, it)
+        }
+        WidgetUpdater.refresh(applicationContext)
+        return ids.size
+    }
+
+    /**
+     * Đặt lại báo thức tự huỷ cho mọi ghi chú còn hạn. Báo thức bị mất khi khởi động lại
+     * máy hoặc khi người dùng "Buộc dừng" app, nên gọi ở BootReceiver và mỗi lần mở app.
+     */
+    suspend fun rescheduleExpiryAlarms() {
+        dao.getPendingExpiryNotes(System.currentTimeMillis()).forEach { note ->
+            note.expireAt?.let { ExpiryScheduler.schedule(applicationContext, note.id, it) }
+        }
     }
 
     /** Tự động dọn các ghi chú đã nằm trong thùng rác quá [retentionDays] ngày. */

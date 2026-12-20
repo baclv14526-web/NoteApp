@@ -20,6 +20,7 @@
 - **Mở khoá bằng vân tay**: ngoài mã PIN 6 số, ghi chú bí mật có thể mở bằng vân tay (BiometricPrompt). Bật trong Bảo mật ghi chú → công tắc "Mở khoá bằng vân tay" (cần quét vân tay 1 lần để xác nhận). Khi mở ghi chú khoá, hộp thoại vân tay tự hiện; bấm "Dùng mã PIN" để nhập PIN như cũ. Đổi mật khẩu và đặt lại qua câu hỏi bảo mật vẫn chỉ dùng PIN. Lưu ý: mọi vân tay đã đăng ký trên điện thoại đều mở được ghi chú.
 - **Ô nhập hiện đại**: ô thêm category, ô tag và vùng viết ghi chú dùng chung phong cách bo góc, viền đổi màu khi nhập, nút xoá nhanh, bộ đếm ký tự/từ. Thêm category có kiểm tra trùng tên và giới hạn 30 ký tự. Xoá category luôn hỏi xác nhận Có/Không trước khi xoá.
 - **Icon thích ứng (adaptive icon)**: toàn bộ hình tờ ghi chú nằm trong vùng an toàn (hình tròn đường kính 66dp ở giữa canvas 108dp), nên không bị cắt khi launcher bo tròn, vuông bo góc, giọt nước hay squircle. Nền tô kín canvas; có thêm lớp đơn sắc cho Themed icons (Android 13+).
+- **Ghi chú tự huỷ**: đặt thời gian tự huỷ cho từng ghi chú (30 phút, 1 giờ, 6 giờ, 1 ngày, 3 ngày, 1 tuần, 2 tuần, 1 tháng, 3 tháng). Hết giờ, ghi chú bị **xoá vĩnh viễn ngay, không vào thùng rác và không hỏi xác nhận**. Có báo thức nền để xoá đúng hạn kể cả khi app đóng (đặt lại sau khi khởi động máy), cộng thêm vòng quét 15 giây khi đang mở app. Thẻ ghi chú hiện "Còn X" đếm ngược. Bấm nút xoá trên ghi chú đang đặt tự huỷ cũng xoá vĩnh viễn ngay.
 - **Thông tin ghi chú**: mỗi ghi chú hiển thị ngày giờ tạo, ngày giờ sửa lần cuối, và số lần đã sửa (tăng tự động mỗi khi lưu lại ghi chú đã tồn tại).
 
 ## Mở project
@@ -47,11 +48,12 @@ File `.github/workflows/android.yml`:
 3. Xem log lỗi đầy đủ (đoạn từ `FAILURE:` trở xuống, hoặc dòng bắt đầu bằng `e:` nếu là lỗi Kotlin compile) trong tab Actions để xác định bước nào fail.
 
 ## Lưu ý về database
-Schema Room hiện ở **version 5**:
+Schema Room hiện ở **version 6**:
 - v1 → v2: thêm tính năng Thùng rác (cột `isDeleted`, `deletedAt`).
 - v2 → v3: thêm tính năng Nhắc nhở (cột `reminderAt`).
 - v3 → v4: thêm tính năng Ghi chú bí mật (cột `isLocked`).
 - v4 → v5: thêm tính năng đếm số lần sửa (cột `editCount`).
+- v5 → v6: thêm tính năng Ghi chú tự huỷ (cột `expireAt`).
 
 Cả bốn bước đều có `Migration` đầy đủ trong `AppDatabase.kt` (không dùng `fallbackToDestructiveMigration`), nên **dữ liệu ghi chú cũ của người dùng không bị mất** khi cập nhật app qua các phiên bản — không cần gỡ cài đặt lại.
 

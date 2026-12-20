@@ -24,6 +24,10 @@ class BootReceiver : BroadcastReceiver() {
         // giới hạn thời gian, nên chỉ dùng một scope ngắn hạn ở đây để đọc DB
         // rồi đặt lại alarm — không launch tác vụ dài hơi.
         CoroutineScope(Dispatchers.IO).launch {
+            // Ghi chú hết hạn trong lúc máy tắt: xoá ngay; còn hạn: đặt lại báo thức tự huỷ.
+            repository.purgeExpiredNotes()
+            repository.rescheduleExpiryAlarms()
+
             val activeReminders = repository.getActiveReminders()
             activeReminders.forEach { note ->
                 ReminderScheduler.schedule(

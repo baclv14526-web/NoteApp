@@ -10,6 +10,8 @@ import com.example.noteapp.data.Note
 import com.example.noteapp.data.NoteRepository
 import com.example.noteapp.data.SortOption
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +29,17 @@ class NoteViewModel(private val repository: NoteRepository) : ViewModel() {
         // cho một tác vụ nhẹ và không bắt buộc chạy nền khi app đóng).
         viewModelScope.launch {
             repository.purgeOldTrash(retentionDays = 30)
+        }
+
+        // Ghi chú tự huỷ: đặt lại báo thức (mất khi "Buộc dừng" app), rồi cứ 15 giây quét
+        // 1 lần để ghi chú hết hạn biến mất ngay cả khi người dùng đang mở app. Danh sách tự
+        // cập nhật vì Room phát tín hiệu thay đổi sau khi xoá.
+        viewModelScope.launch {
+            repository.rescheduleExpiryAlarms()
+            while (isActive) {
+                repository.purgeExpiredNotes()
+                delay(15_000)
+            }
         }
     }
 

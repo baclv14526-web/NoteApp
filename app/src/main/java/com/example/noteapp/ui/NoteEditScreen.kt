@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.AlarmOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowBack
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
@@ -79,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.noteapp.data.Note
+import com.example.noteapp.util.ExpiryOptions
+import com.example.noteapp.util.ExpiryScheduler
 import com.example.noteapp.util.PinManager
 import com.example.noteapp.util.ReminderScheduler
 import java.text.SimpleDateFormat
@@ -110,6 +114,9 @@ fun NoteEditScreen(
     var tagsText by remember { mutableStateOf("") }
     var isPinned by remember { mutableStateOf(false) }
     var reminderAt by remember { mutableStateOf<Long?>(null) }
+    // Thời điểm ghi chú TỰ HUỶ (null = không tự huỷ) và hộp thoại chọn mốc thời gian.
+    var expireAt by remember { mutableStateOf<Long?>(null) }
+    var showExpiryDialog by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var existingNote by remember { mutableStateOf<Note?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -144,6 +151,7 @@ fun NoteEditScreen(
                 tagsText = note.tags
                 isPinned = note.isPinned
                 reminderAt = note.reminderAt
+                expireAt = note.expireAt
                 isLocked = note.isLocked
                 // Ghi chú đã khoá thì phải xác thực PIN trước khi hiển thị nội
                 // dung thật — đặt cờ để UI render màn VerifyPinScreen thay vì
@@ -237,6 +245,7 @@ fun NoteEditScreen(
                 tagsText != orig.tags ||
                 isPinned != orig.isPinned ||
                 reminderAt != orig.reminderAt ||
+                expireAt != orig.expireAt ||
                 isLocked != orig.isLocked
         }
     }
@@ -244,6 +253,16 @@ fun NoteEditScreen(
     fun saveNoteAndThen(autoSaved: Boolean) {
         if (isSaving) return
         isSaving = true
+
+        // Đang mở ghi chú thì đã quá giờ tự huỷ: KHÔNG lưu lại (lưu sẽ "hồi sinh" ghi chú
+        // đã đến hạn xoá) mà xoá luôn đúng quy tắc tự huỷ rồi thoát.
+        val expireTime = expireAt
+        if (expireTime != null && expireTime <= System.currentTimeMillis()) {
+            existingNote?.let { viewModel.deletePermanently(it) }
+            Toast.makeText(context, "Ghi chú đã hết hạn nên đã bị xoá", Toast.LENGTH_SHORT).show()
+            onBack()
+            return
+        }
 
         // Phòng thủ: ghi chú bí mật không được ghim và không đặt nhắc nhở
         // (nội dung sẽ lộ ra Widget / notification).
@@ -260,9 +279,16 @@ fun NoteEditScreen(
             tags = tagsText,
             isPinned = effectivePinned,
             reminderAt = effectiveReminder,
+            expireAt = expireTime,
             isLocked = isLocked
         )
         viewModel.saveNote(note) { savedId ->
+            // Đặt / huỷ báo thức tự huỷ SAU KHI lưu (ghi chú mới cần id thật làm requestCode).
+            if (expireTime != null) {
+                ExpiryScheduler.schedule(context, savedId, expireTime)
+            } else {
+                ExpiryScheduler.cancel(context, savedId)
+            }
             // Đặt/huỷ alarm SAU KHI lưu xong vì ghi chú mới cần id thật làm requestCode.
             if (effectiveReminder != null) {
                 val ok = ReminderScheduler.schedule(
@@ -432,8 +458,15 @@ fun NoteEditScreen(
                     if (existingNote != null) {
                         IconButton(onClick = {
                             existingNote?.let {
-                                viewModel.moveToTrash(it)
-                                ReminderScheduler.cancel(context, it.id)
+                                if (expireAt != null) {
+                                    // Ghi chú tự huỷ: xoá vĩnh viễn ngay, không vào thùng rác,
+                                    // không hỏi lại (deletePermanently tự huỷ luôn các báo thức).
+                                    viewModel.deletePermanently(it)
+                                    Toast.makeText(context, "Đã xoá vĩnh viễn ghi chú tự huỷ", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewModel.moveToTrash(it)
+                                    ReminderScheduler.cancel(context, it.id)
+                                }
                             }
                             onBack()
                         }) {
@@ -639,6 +672,15 @@ fun NoteEditScreen(
                 onClearReminder = { reminderAt = null }
             )
 
+            Spacer(Modifier.height(16.dp))
+            Text("Tự huỷ", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            SelfDestructCard(
+                expireAt = expireAt,
+                onClick = { showExpiryDialog = true },
+                onClear = { expireAt = null }
+            )
+
             // Ghi chú mới tạo (chưa lưu lần nào) thì chưa có ngày tạo/sửa thật
             // để hiển thị, nên chỉ hiện khối này khi đang sửa note đã tồn tại.
             existingNote?.let { note ->
@@ -648,6 +690,37 @@ fun NoteEditScreen(
 
             Spacer(Modifier.height(40.dp))
         }
+    }
+
+    if (showExpiryDialog) {
+        AlertDialog(
+            onDismissRequest = { showExpiryDialog = false },
+            title = { Text("Ghi chú tự huỷ") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Hết thời gian đã chọn, ghi chú sẽ bị xoá vĩnh viễn ngay: " +
+                            "không vào thùng rác và không hỏi lại.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ExpiryOptions.all.forEach { option ->
+                        TextButton(
+                            onClick = {
+                                expireAt = System.currentTimeMillis() + option.millis
+                                showExpiryDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(option.label, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showExpiryDialog = false }) { Text("Đóng") } }
+        )
     }
 
     // ── Bước 1: chọn ngày ────────────────────────────────────────────────────
@@ -782,6 +855,77 @@ private fun MetaStat(label: String, primary: String, secondary: String, modifier
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun SelfDestructCard(
+    expireAt: Long?,
+    onClick: () -> Unit,
+    onClear: () -> Unit
+) {
+    val dayFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale("vi")) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale("vi")) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (expireAt != null) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Timer,
+                contentDescription = null,
+                tint = if (expireAt != null) MaterialTheme.colorScheme.error else Color.Gray
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                if (expireAt != null) {
+                    val date = java.util.Date(expireAt)
+                    Text(
+                        "${timeFormat.format(date)} · ${dayFormat.format(date)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Còn ${ExpiryOptions.formatRemaining(expireAt - System.currentTimeMillis())} · xoá vĩnh viễn, không qua thùng rác",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                } else {
+                    Text(
+                        "Không tự huỷ",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Chạm để chọn thời gian tự huỷ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (expireAt != null) {
+                IconButton(onClick = onClear) {
+                    Icon(Icons.Default.Close, contentDescription = "Bỏ tự huỷ")
+                }
+            }
         }
     }
 }

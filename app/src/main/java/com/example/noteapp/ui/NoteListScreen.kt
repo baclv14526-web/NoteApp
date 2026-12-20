@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
@@ -59,6 +60,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +83,8 @@ import coil.compose.AsyncImage
 import com.example.noteapp.data.ALL_CATEGORIES
 import com.example.noteapp.data.Note
 import com.example.noteapp.data.SortOption
+import com.example.noteapp.util.ExpiryOptions
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +108,15 @@ fun NoteListScreen(
 
     var showSortSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+
+    // Mốc "bây giờ" cập nhật mỗi 30 giây để nhãn đếm ngược của ghi chú tự huỷ luôn mới.
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
@@ -291,7 +304,7 @@ fun NoteListScreen(
                 items(pagedNotes.itemCount) { index ->
                     val note = pagedNotes[index]
                     if (note != null) {
-                        NoteCard(note = note, onClick = { onOpenNote(note.id) })
+                        NoteCard(note = note, nowMillis = nowMillis, onClick = { onOpenNote(note.id) })
                     }
                 }
 
@@ -416,7 +429,7 @@ private fun CategoryFilterChip(
 
 // ── Card ghi chú với tiêu đề xuống dòng tối đa 2 dòng ─────────────────────
 @Composable
-private fun NoteCard(note: Note, onClick: () -> Unit) {
+private fun NoteCard(note: Note, nowMillis: Long, onClick: () -> Unit) {
     val bgColor = runCatching { Color(android.graphics.Color.parseColor(note.bgColorHex)) }
         .getOrDefault(Color(0xFFFFF9C4))
     val textColor = runCatching { Color(android.graphics.Color.parseColor(note.textColorHex)) }
@@ -471,7 +484,7 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    NoteCardContent(note = note, onImage = true, textColor = Color.White)
+                    NoteCardContent(note = note, onImage = true, textColor = Color.White, nowMillis = nowMillis)
                 }
             } else {
                 // Khi dùng màu nền thuần: Column bình thường, có chiều cao tối thiểu
@@ -482,7 +495,7 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    NoteCardContent(note = note, onImage = false, textColor = textColor)
+                    NoteCardContent(note = note, onImage = false, textColor = textColor, nowMillis = nowMillis)
                 }
             }
         }
@@ -490,14 +503,28 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NoteCardContent(note: Note, onImage: Boolean, textColor: Color) {
+private fun NoteCardContent(note: Note, onImage: Boolean, textColor: Color, nowMillis: Long) {
     val textOnBg = if (onImage) Color.White else textColor
 
-    if (note.isPinned || note.reminderAt != null || note.isLocked) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (note.isPinned || note.reminderAt != null || note.isLocked || note.expireAt != null) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             if (note.isPinned) StatusIcon(Icons.Default.PushPin, "Ghim", onImage, textColor)
             if (note.reminderAt != null) StatusIcon(Icons.Default.Alarm, "Nhắc nhở", onImage, textColor)
             if (note.isLocked) StatusIcon(Icons.Default.Lock, "Khoá", onImage, textColor)
+            if (note.expireAt != null) {
+                // Ghi chú tự huỷ: đồng hồ + thời gian còn lại, ví dụ "Còn 25 phút"
+                StatusIcon(Icons.Default.Timer, "Tự huỷ", onImage, textColor)
+                Text(
+                    "Còn ${ExpiryOptions.formatRemaining(note.expireAt - nowMillis)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textOnBg.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 

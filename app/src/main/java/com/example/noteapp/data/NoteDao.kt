@@ -163,6 +163,19 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE isDeleted = 0 AND isPinned = 1 AND isLocked = 0 ORDER BY updatedAt DESC")
     suspend fun getPinnedNotesOnce(): List<Note>
 
+    // ── Ghi chú tự huỷ ──────────────────────────────────────────────────────
+    /** Id các ghi chú đã quá hạn tự huỷ (kể cả đang nằm trong thùng rác). */
+    @Query("SELECT id FROM notes WHERE expireAt IS NOT NULL AND expireAt <= :now")
+    suspend fun getExpiredIds(now: Long): List<Long>
+
+    /** Xoá VĨNH VIỄN mọi ghi chú quá hạn — không qua thùng rác. */
+    @Query("DELETE FROM notes WHERE expireAt IS NOT NULL AND expireAt <= :now")
+    suspend fun deleteExpired(now: Long): Int
+
+    /** Ghi chú còn hạn, dùng để đặt lại báo thức sau khi khởi động máy / mở app. */
+    @Query("SELECT * FROM notes WHERE expireAt IS NOT NULL AND expireAt > :now")
+    suspend fun getPendingExpiryNotes(now: Long): List<Note>
+
     // ── Ghi chú bí mật (khoá PIN) ───────────────────────────────────────────
     @Query("UPDATE notes SET isLocked = :isLocked WHERE id = :id")
     suspend fun setLocked(id: Long, isLocked: Boolean)
