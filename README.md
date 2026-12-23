@@ -21,6 +21,7 @@
 - **Ô nhập hiện đại**: ô thêm category, ô tag và vùng viết ghi chú dùng chung phong cách bo góc, viền đổi màu khi nhập, nút xoá nhanh, bộ đếm ký tự/từ. Thêm category có kiểm tra trùng tên và giới hạn 30 ký tự. Xoá category luôn hỏi xác nhận Có/Không trước khi xoá.
 - **Icon thích ứng (adaptive icon)**: toàn bộ hình tờ ghi chú nằm trong vùng an toàn (hình tròn đường kính 66dp ở giữa canvas 108dp), nên không bị cắt khi launcher bo tròn, vuông bo góc, giọt nước hay squircle. Nền tô kín canvas; có thêm lớp đơn sắc cho Themed icons (Android 13+).
 - **Ghi chú tự huỷ**: đặt thời gian tự huỷ cho từng ghi chú (30 phút, 1 giờ, 6 giờ, 1 ngày, 3 ngày, 1 tuần, 2 tuần, 1 tháng, 3 tháng). Hết giờ, ghi chú bị **xoá vĩnh viễn ngay, không vào thùng rác và không hỏi xác nhận**. Có báo thức nền để xoá đúng hạn kể cả khi app đóng (đặt lại sau khi khởi động máy), cộng thêm vòng quét 15 giây khi đang mở app. Thẻ ghi chú hiện "Còn X" đếm ngược. Bấm nút xoá trên ghi chú đang đặt tự huỷ cũng xoá vĩnh viễn ngay.
+- **Con trỏ luôn nằm trong vùng nhìn thấy**: khi sửa ghi chú cũ/dài, app tự cuộn tới vị trí con trỏ mỗi khi bạn chạm, gõ, xuống dòng hoặc khi bàn phím bật lên, và chừa khoảng trống dưới con trỏ để không bị bàn phím che.
 - **Thông tin ghi chú**: mỗi ghi chú hiển thị ngày giờ tạo, ngày giờ sửa lần cuối, và số lần đã sửa (tăng tự động mỗi khi lưu lại ghi chú đã tồn tại).
 
 ## Mở project

@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,11 +22,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,18 +68,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +107,7 @@ private val bgColorPalette = listOf(
 )
 private val textColorPalette = listOf("#000000", "#FFFFFF", "#5D4037", "#1A237E", "#B71C1C", "#1B5E20")
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NoteEditScreen(
     viewModel: NoteViewModel,
@@ -106,7 +119,18 @@ fun NoteEditScreen(
     val categoryCounts by viewModel.categoryCounts.collectAsState()
 
     var title by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
+    // Nội dung lưu dạng TextFieldValue (chữ + vị trí con trỏ + vùng chọn) thay vì String thuần
+    // để biết con trỏ đang ở đâu mà cuộn tới đó. Truyền NGUYÊN giá trị này trả lại ô nhập
+    // (không dựng lại mỗi lần vẽ) nên bộ gõ tiếng Việt Telex/VNI vẫn giữ nguyên vùng đang gõ dở.
+    var contentValue by remember { mutableStateOf(TextFieldValue("")) }
+    val content = contentValue.text
+
+    // Cuộn theo con trỏ: requester + bố cục chữ + trạng thái focus + chiều cao vùng cuộn.
+    val contentBringIntoView = remember { BringIntoViewRequester() }
+    var contentLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var contentFocused by remember { mutableStateOf(false) }
+    var viewportHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
     var bgColorHex by remember { mutableStateOf(bgColorPalette[0]) }
     var textColorHex by remember { mutableStateOf(textColorPalette[0]) }
     var bgImageUri by remember { mutableStateOf<String?>(null) }
@@ -143,7 +167,7 @@ fun NoteEditScreen(
             if (note != null) {
                 existingNote = note
                 title = note.title
-                content = note.content
+                contentValue = TextFieldValue(note.content, TextRange(note.content.length))
                 bgColorHex = note.bgColorHex
                 textColorHex = note.textColorHex
                 bgImageUri = note.bgImageUri
@@ -232,6 +256,36 @@ fun NoteEditScreen(
     //  - Ghi chú đã tồn tại: so từng trường với bản gốc trong DB.
     //  - Ghi chú mới: chỉ coi là "có gì để lưu" khi đã gõ tiêu đề hoặc nội dung,
     //    tránh tạo ra ghi chú rỗng khi người dùng mở rồi thoát ngay.
+    // ── Luôn đưa con trỏ vào vùng nhìn thấy ─────────────────────────────────────────────
+    // Vì sao cần: ô nội dung nằm trong Column có verticalScroll và cao ra theo độ dài chữ.
+    // Với ghi chú cũ (dài), chạm vào giữa/cuối rồi bàn phím bật lên làm vùng cuộn bị co lại,
+    // còn vị trí cuộn giữ nguyên → con trỏ nằm dưới bàn phím. Cơ chế tự cuộn có sẵn của
+    // Compose không đáng tin trong tình huống này, nên ta chủ động cuộn tới con trỏ khi:
+    //   - con trỏ đổi chỗ (gõ chữ, chạm vị trí khác, kéo vùng chọn),
+    //   - ô nội dung vừa nhận focus,
+    //   - bố cục chữ đổi (xuống dòng, dán văn bản dài),
+    //   - vùng cuộn đổi kích thước (bàn phím bật/tắt) — lúc này mới biết chỗ trống thật.
+    LaunchedEffect(contentValue.selection, contentLayout, viewportHeight, contentFocused) {
+        if (!contentFocused) return@LaunchedEffect
+        val layout = contentLayout ?: return@LaunchedEffect
+        val offset = contentValue.selection.end.coerceIn(0, layout.layoutInput.text.length)
+        val cursor = layout.getCursorRect(offset)
+        // Cộng phần đệm của khung chữ (16dp ngang, 12dp dọc) để toạ độ khớp với ô nhập.
+        val padX = with(density) { 16.dp.toPx() }
+        val padY = with(density) { 12.dp.toPx() }
+        val marginAbove = with(density) { 8.dp.toPx() }
+        // Chừa thêm chỗ phía dưới con trỏ để nó không dính sát mép bàn phím / thanh dưới.
+        val marginBelow = with(density) { 56.dp.toPx() }
+        contentBringIntoView.bringIntoView(
+            Rect(
+                left = cursor.left + padX,
+                top = cursor.top + padY - marginAbove,
+                right = cursor.right + padX,
+                bottom = cursor.bottom + padY + marginBelow
+            )
+        )
+    }
+
     val hasChanges = existingNote.let { orig ->
         if (orig == null) {
             title.isNotBlank() || content.isNotBlank()
@@ -271,7 +325,7 @@ fun NoteEditScreen(
 
         val note = (existingNote ?: Note(title = "", content = "")).copy(
             title = title,
-            content = content,
+            content = contentValue.text,
             bgColorHex = bgColorHex,
             textColorHex = textColorHex,
             bgImageUri = bgImageUri,
@@ -295,7 +349,7 @@ fun NoteEditScreen(
                     context = context,
                     noteId = savedId,
                     title = title.ifBlank { "Nhắc nhở ghi chú" },
-                    content = content,
+                    content = contentValue.text,
                     triggerAtMillis = effectiveReminder
                 )
                 if (!ok) {
@@ -490,6 +544,7 @@ fun NoteEditScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
+                .onSizeChanged { viewportHeight = it.height }   // đổi khi bàn phím bật/tắt
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
@@ -568,35 +623,35 @@ fun NoteEditScreen(
                     )
 
                     // ── Nội dung ─────────────────────────────────────────────
-                    TextField(
-                        value = content,
-                        onValueChange = { content = it },
+                    BasicTextField(
+                        value = contentValue,
+                        onValueChange = { contentValue = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 240.dp),
-                        placeholder = {
-                            Text(
-                                "Nội dung ghi chú...",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = placeholderColor
-                            )
-                        },
+                            .heightIn(min = 240.dp)
+                            .bringIntoViewRequester(contentBringIntoView)
+                            .onFocusChanged { contentFocused = it.isFocused },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = inputTextColor,
                             lineHeight = 26.sp
                         ),
+                        cursorBrush = SolidColor(inputTextColor),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences
                         ),
-                        colors = TextFieldDefaults.colors(
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            cursorColor = inputTextColor,
-                            focusedTextColor = inputTextColor,
-                            unfocusedTextColor = inputTextColor
-                        )
+                        onTextLayout = { contentLayout = it },
+                        decorationBox = { innerTextField ->
+                            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                if (contentValue.text.isEmpty()) {
+                                    Text(
+                                        "Nội dung ghi chú...",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = placeholderColor
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
                     )
 
                     // Bộ đếm từ / ký tự, nhỏ và mờ để không làm rối vùng viết
