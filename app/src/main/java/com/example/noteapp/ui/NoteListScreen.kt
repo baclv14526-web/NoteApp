@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -52,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,9 +79,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.paging.LoadState
-import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.collectAsLazyPagingItems
 import coil.compose.AsyncImage
 import com.example.noteapp.data.ALL_CATEGORIES
 import com.example.noteapp.data.Note
@@ -104,7 +104,10 @@ fun NoteListScreen(
     val categoryCounts by viewModel.categoryCounts.collectAsState()
     val noteCount by viewModel.noteCount.collectAsState()
     val trashCount by viewModel.trashCount.collectAsState()
-    val pagedNotes: LazyPagingItems<Note> = viewModel.notesPaged.collectAsLazyPagingItems()
+    // Danh sách đang hiển thị (trang 1..N, mỗi trang PAGE_SIZE ghi chú). null = lần tải đầu chưa xong.
+    val loadedNotes by viewModel.notes.collectAsState()
+    val totalMatching by viewModel.totalMatching.collectAsState()
+    val isLoadingMore by viewModel.isLoadingMore.collectAsState()
 
     var showSortSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -272,8 +275,10 @@ fun NoteListScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val shownCount = loadedNotes?.size ?: 0
                 Text(
-                    "${pagedNotes.itemCount} kết quả",
+                    if (totalMatching > shownCount) "Hiển thị $shownCount / $totalMatching ghi chú"
+                    else "$totalMatching ghi chú",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -301,36 +306,55 @@ fun NoteListScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(pagedNotes.itemCount) { index ->
-                    val note = pagedNotes[index]
-                    if (note != null) {
-                        NoteCard(note = note, nowMillis = nowMillis, onClick = { onOpenNote(note.id) })
-                    }
-                }
-
-                if (pagedNotes.loadState.append is LoadState.Loading) {
+                val list = loadedNotes
+                if (list == null) {
+                    // Lần tải đầu tiên: vòng xoay, chưa hiện "trống" để khỏi nhấp nháy.
                     item(span = { GridItemSpan(2) }) {
                         Box(
-                            Modifier.fillMaxWidth().padding(16.dp),
+                            Modifier.fillMaxWidth().padding(48.dp),
                             contentAlignment = Alignment.Center
-                        ) { CircularProgressIndicator(modifier = Modifier.size(28.dp)) }
+                        ) { CircularProgressIndicator() }
                     }
-                }
+                } else {
+                    items(items = list, key = { it.id }) { note ->
+                        NoteCard(note = note, nowMillis = nowMillis, onClick = { onOpenNote(note.id) })
+                    }
 
-                if (pagedNotes.itemCount == 0 && pagedNotes.loadState.refresh !is LoadState.Loading) {
-                    item(span = { GridItemSpan(2) }) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("📝", fontSize = 40.sp)
-                            Spacer(Modifier.height(12.dp))
+                    if (list.isEmpty()) {
+                        item(span = { GridItemSpan(2) }) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("📝", fontSize = 40.sp)
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    if (searchQuery.isNotBlank()) "Không tìm thấy ghi chú phù hợp"
+                                    else "Chưa có ghi chú nào\nBấm + để tạo ghi chú đầu tiên",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    } else if (list.size < totalMatching) {
+                        // Còn ghi chú chưa hiện: nút "Tải thêm", bấm xong hiện vòng xoay,
+                        // tải xong cả trang mới hiện ra cùng lúc.
+                        item(span = { GridItemSpan(2) }, key = "load_more") {
+                            LoadMoreFooter(
+                                remaining = totalMatching - list.size,
+                                isLoading = isLoadingMore,
+                                onLoadMore = { viewModel.loadMore() }
+                            )
+                        }
+                    } else if (list.size > PAGE_SIZE) {
+                        item(span = { GridItemSpan(2) }, key = "all_loaded") {
                             Text(
-                                if (searchQuery.isNotBlank()) "Không tìm thấy ghi chú phù hợp"
-                                else "Chưa có ghi chú nào\nBấm + để tạo ghi chú đầu tiên",
-                                style = MaterialTheme.typography.bodyMedium,
+                                "Đã hiển thị tất cả ${list.size} ghi chú",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                             )
                         }
                     }
@@ -384,6 +408,39 @@ fun NoteListScreen(
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+// ── Chân danh sách: nút "Tải thêm" / vòng xoay đang tải ──────────────────
+@Composable
+private fun LoadMoreFooter(remaining: Int, isLoading: Boolean, onLoadMore: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 88.dp)      // cao bằng nhau để nút ↔ vòng xoay không làm danh sách giật
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isLoading) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Đang tải thêm...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            OutlinedButton(
+                onClick = onLoadMore,
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Icon(Icons.Default.ExpandMore, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Tải thêm ${minOf(PAGE_SIZE, remaining)} ghi chú (còn $remaining)")
             }
         }
     }

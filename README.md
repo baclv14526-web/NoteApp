@@ -1,6 +1,6 @@
 # NoteApp (Kotlin + Jetpack Compose)
 
-Ứng dụng ghi chú Android viết bằng Kotlin, dùng Jetpack Compose + Room + Paging3.
+Ứng dụng ghi chú Android viết bằng Kotlin, dùng Jetpack Compose + Room.
 
 ## Tính năng
 - **Màu nền / màu chữ** cho từng ghi chú, chọn từ bảng màu có sẵn.
@@ -9,7 +9,7 @@
 - **Tìm kiếm** theo tên, nội dung và tag cùng lúc, realtime.
 - **Category**: lọc bằng chip trên màn hình danh sách, quản lý (thêm/xoá) ở màn hình riêng. Mỗi chip hiện kèm số lượng ghi chú, ví dụ "Tất cả (10)", "Công việc (5)" — cập nhật tự động khi thêm/xoá/đổi category của ghi chú.
 - **Tag**: nhập tự do, phân tách bởi dấu phẩy.
-- **Phân trang thông minh (Paging3 + Room)**: khi > 100 ghi chú, danh sách chỉ tải từng trang 20 item.
+- **Phân trang "Tải thêm"**: mỗi trang 20 ghi chú. Còn nữa thì cuối danh sách có nút **Tải thêm N ghi chú (còn M)**; bấm vào sẽ hiện vòng xoay "Đang tải thêm...", tải xong cả trang mới hiện ra cùng lúc. Đổi tìm kiếm / category / sắp xếp thì quay về trang 1. Phía trên danh sách hiển thị "Hiển thị X / Y ghi chú".
 - **Export/Import**: xuất toàn bộ ghi chú ra `.txt` (dễ đọc), `.pdf` (để in/lưu trữ), hoặc `.json` (backup đầy đủ) và chia sẻ qua Intent (Zalo, Gmail, Drive...). Import lại từ file `.json` (đầy đủ dữ liệu) hoặc `.txt` (đã xuất từ chính app, hoặc file .txt tự viết — sẽ được nhập thành 1 ghi chú). File `.pdf` không hỗ trợ import lại.
 - **Thùng rác**: xoá ghi chú không xoá thẳng mà chuyển vào thùng rác, có thể khôi phục hoặc xoá vĩnh viễn. Tự động dọn sạch các ghi chú đã ở trong thùng rác quá 30 ngày mỗi khi mở app.
 - **Sắp xếp**: 6 kiểu — mới/cũ theo ngày sửa, mới/cũ theo ngày tạo, tên A→Z / Z→A. Ghi chú ghim luôn ưu tiên lên đầu bất kể sort theo kiểu gì.

@@ -83,14 +83,11 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
 
-    // Room + Paging3 (phân trang thông minh khi > 100 ghi chú)
+    // Room (danh sách ghi chú phân trang kiểu "Tải thêm", mỗi trang 20 ghi chú)
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
-    implementation("androidx.room:room-paging:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    implementation("androidx.paging:paging-runtime-ktx:3.3.2")
-    implementation("androidx.paging:paging-compose:3.3.2")
 
     // Load ảnh nền ghi chú (jpg/png/jpeg) từ Uri
     implementation("io.coil-kt:coil-compose:2.6.0")

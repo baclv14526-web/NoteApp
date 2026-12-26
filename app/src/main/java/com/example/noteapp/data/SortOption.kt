@@ -2,7 +2,7 @@ package com.example.noteapp.data
 
 /**
  * Các kiểu sắp xếp danh sách ghi chú. Ghi chú ghim (isPinned) luôn được ưu
- * tiên hiển thị lên đầu bất kể chọn kiểu sắp xếp nào — xem NoteDao.pagingSource.
+ * tiên hiển thị lên đầu bất kể chọn kiểu sắp xếp nào — xem NoteDao.getNotesLimited.
  */
 enum class SortOption(val label: String) {
     UPDATED_DESC("Mới sửa nhất"),

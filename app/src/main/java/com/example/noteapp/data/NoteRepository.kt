@@ -1,9 +1,6 @@
 package com.example.noteapp.data
 
 import android.content.Context
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.PagingData
 import com.example.noteapp.util.ExpiryScheduler
 import com.example.noteapp.util.ReminderScheduler
 import com.example.noteapp.widget.WidgetUpdater
@@ -17,22 +14,13 @@ import kotlinx.coroutines.flow.map
  */
 class NoteRepository(private val dao: NoteDao, private val applicationContext: Context) {
 
-    /**
-     * Trả về dòng dữ liệu phân trang. Paging3 tự load thêm khi người dùng
-     * cuộn gần hết trang hiện tại (prefetchDistance), giữ bộ nhớ ổn định
-     * dù cơ sở dữ liệu có hàng nghìn ghi chú.
-     */
-    fun getNotesPaged(query: String, category: String, sortOption: SortOption): Flow<PagingData<Note>> {
-        return Pager(
-            config = PagingConfig(
-                pageSize = 20,
-                prefetchDistance = 6,
-                enablePlaceholders = false,
-                initialLoadSize = 40
-            ),
-            pagingSourceFactory = { dao.pagingSource(query.trim(), category, sortOption.name) }
-        ).flow
-    }
+    /** [limit] ghi chú đầu tiên khớp bộ lọc, theo kiểu sắp xếp đã chọn. */
+    fun getNotes(query: String, category: String, sortOption: SortOption, limit: Int): Flow<List<Note>> =
+        dao.getNotesLimited(query.trim(), category, sortOption.name, limit)
+
+    /** Tổng số ghi chú khớp bộ lọc (không phụ thuộc số trang đã tải). */
+    fun countMatching(query: String, category: String): Flow<Int> =
+        dao.countMatching(query.trim(), category)
 
     val noteCount: Flow<Int> = dao.countAll()
     val categories: Flow<List<Category>> = dao.getCategories()

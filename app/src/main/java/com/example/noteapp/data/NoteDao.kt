@@ -1,6 +1,5 @@
 package com.example.noteapp.data
 
-import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -10,9 +9,9 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
- * PagingSource được Room tự sinh dựa trên câu query bên dưới.
- * Paging3 chỉ load từng trang (xem cấu hình PagingConfig trong Repository)
- * thay vì load hết một lúc, nên vẫn mượt khi số lượng ghi chú > 100.
+ * Danh sách ghi chú được phân trang bằng LIMIT: mỗi trang PAGE_SIZE (20) ghi chú, bấm
+ * "Tải thêm" thì truy vấn lại với limit lớn hơn (xem NoteViewModel.loadMore). Nhờ vậy dù có
+ * hàng trăm ghi chú, màn hình chỉ nạp và vẽ số lượng người dùng đã yêu cầu.
  *
  * :query      -> chuỗi tìm kiếm ("" nghĩa là không lọc theo từ khoá)
  * :category   -> "Tất cả" nghĩa là không lọc theo category
@@ -31,6 +30,11 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface NoteDao {
 
+    /**
+     * Một "trang" ghi chú: [limit] ghi chú đầu tiên theo bộ lọc + kiểu sắp xếp.
+     * Nạp thêm trang = gọi lại với limit lớn hơn (xem NoteViewModel.loadMore).
+     * Trả về Flow nên danh sách tự cập nhật khi dữ liệu thay đổi.
+     */
     @Query(
         """
         SELECT * FROM notes
@@ -52,9 +56,28 @@ interface NoteDao {
             CASE WHEN :sortOption = 'TITLE_ASC' THEN title END ASC,
             CASE WHEN :sortOption = 'TITLE_DESC' THEN title END DESC,
             updatedAt DESC
+        LIMIT :limit
         """
     )
-    fun pagingSource(query: String, category: String, sortOption: String): PagingSource<Int, Note>
+    fun getNotesLimited(query: String, category: String, sortOption: String, limit: Int): Flow<List<Note>>
+
+    /** Tổng số ghi chú khớp bộ lọc (cùng điều kiện với getNotesLimited) để biết còn bao nhiêu để tải thêm. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM notes
+        WHERE isDeleted = 0
+        AND (
+            :query = ''
+            OR (
+                isLocked = 0
+                AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%')
+            )
+        )
+        AND (:category = 'Tất cả' OR category = :category)
+        """
+    )
+    fun countMatching(query: String, category: String): Flow<Int>
+
 
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun getById(id: Long): Note?
