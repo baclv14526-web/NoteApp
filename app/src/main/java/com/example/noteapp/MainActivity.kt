@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.noteapp.ui.BackupZipScreen
 import com.example.noteapp.ui.CategoryScreen
 import com.example.noteapp.ui.ExportImportScreen
 import com.example.noteapp.ui.NoteEditScreen
@@ -108,7 +109,8 @@ fun AppNavHost(viewModel: NoteViewModel, startNoteId: Long? = null) {
                 onManageCategories = { navController.navigate("categories") },
                 onExportImport = { navController.navigate("export_import") },
                 onOpenTrash = { navController.navigate("trash") },
-                onOpenSecuritySettings = { navController.navigate("security_settings") }
+                onOpenSecuritySettings = { navController.navigate("security_settings") },
+                onBackupZip = { navController.navigate("backup_zip") }
             )
         }
         composable(
@@ -131,6 +133,9 @@ fun AppNavHost(viewModel: NoteViewModel, startNoteId: Long? = null) {
         }
         composable("trash") {
             TrashScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+        }
+        composable("backup_zip") {
+            BackupZipScreen(onBack = { navController.popBackStack() })
         }
         composable("security_settings") {
             SecuritySettingsScreen(onBack = { navController.popBackStack() })

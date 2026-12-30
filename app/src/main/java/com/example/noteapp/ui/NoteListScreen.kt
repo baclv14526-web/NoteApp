@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Timer
@@ -95,7 +96,8 @@ fun NoteListScreen(
     onManageCategories: () -> Unit,
     onExportImport: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenSecuritySettings: () -> Unit
+    onOpenSecuritySettings: () -> Unit,
+    onBackupZip: () -> Unit
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
@@ -169,6 +171,11 @@ fun NoteListScreen(
                                 text = { Text("Quản lý category") },
                                 leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
                                 onClick = { showOverflowMenu = false; onManageCategories() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sao lưu / Khôi phục (.zip)") },
+                                leadingIcon = { Icon(Icons.Default.SaveAlt, contentDescription = null) },
+                                onClick = { showOverflowMenu = false; onBackupZip() }
                             )
                             DropdownMenuItem(
                                 text = { Text("Export / Import") },

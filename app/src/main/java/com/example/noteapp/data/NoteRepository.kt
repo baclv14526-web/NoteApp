@@ -178,6 +178,73 @@ class NoteRepository(private val dao: NoteDao, private val applicationContext: C
         return result
     }
 
+    // ── Sao lưu .zip đầy đủ ─────────────────────────────────────────────────
+    // (Tách riêng khỏi Export/Import .txt/.pdf/.json ở trên, không dùng chung hàm nào.)
+
+    suspend fun getAllNotesForBackup(): List<Note> = dao.getAllNotesIncludingTrash()
+
+    suspend fun getAllCategories(): List<Category> = dao.getCategoriesOnce()
+
+    /**
+     * Khôi phục từ file sao lưu .zip. Chỉ THÊM, không ghi đè dữ liệu đang có:
+     *  - Tự tạo category còn thiếu (giữ màu trong file).
+     *  - Bỏ qua ghi chú đã có sẵn (trùng ngày tạo + tiêu đề + nội dung) nên nhập cùng 1 file
+     *    nhiều lần không sinh bản sao.
+     *  - Bỏ qua ghi chú đã quá hạn tự huỷ (nhập xong cũng bị xoá ngay).
+     *  - Đặt lại báo thức nhắc nhở / tự huỷ cho ghi chú vừa nhập.
+     */
+    suspend fun restoreFromBackup(notes: List<Note>, categories: List<Category>): RestoreStats {
+        val now = System.currentTimeMillis()
+
+        // 1. Category còn thiếu
+        val existingNames = dao.getCategoryNames().toMutableSet()
+        var newCategories = 0
+        for (c in categories + notes.map { Category(name = it.category) }) {
+            if (c.name.isBlank() || c.name == ALL_CATEGORIES) continue
+            if (!existingNames.add(c.name)) continue
+            dao.insertCategory(Category(name = c.name, colorHex = c.colorHex))
+            newCategories++
+        }
+
+        // 2. Lọc ghi chú trùng / hết hạn
+        val seen = dao.getAllNotesIncludingTrash()
+            .map { Triple(it.createdAt, it.title, it.content) }
+            .toHashSet()
+        var duplicates = 0
+        var expired = 0
+        val toInsert = ArrayList<Note>()
+        for (n in notes) {
+            val exp = n.expireAt
+            if (exp != null && exp <= now) { expired++; continue }
+            if (!seen.add(Triple(n.createdAt, n.title, n.content))) { duplicates++; continue }
+            toInsert += n.copy(id = 0)          // id = 0: Room tự cấp id mới
+        }
+
+        // 3. Ghi vào DB rồi đặt lại báo thức
+        val ids = if (toInsert.isEmpty()) emptyList() else dao.insertAll(toInsert)
+        toInsert.forEachIndexed { i, n ->
+            val id = ids.getOrNull(i) ?: return@forEachIndexed
+            if (id <= 0) return@forEachIndexed
+            val reminder = n.reminderAt
+            if (reminder != null && reminder > now && !n.isDeleted && !n.isLocked) {
+                ReminderScheduler.schedule(
+                    applicationContext, id, n.title.ifBlank { "Nhắc nhở ghi chú" }, n.content, reminder
+                )
+            }
+            n.expireAt?.let { ExpiryScheduler.schedule(applicationContext, id, it) }
+        }
+        if (toInsert.isNotEmpty()) WidgetUpdater.refresh(applicationContext)
+
+        return RestoreStats(
+            imported = toInsert.size,
+            skippedDuplicates = duplicates,
+            skippedExpired = expired,
+            newCategories = newCategories,
+            lockedImported = toInsert.count { it.isLocked },
+            usedImageUris = toInsert.mapNotNull { it.bgImageUri }.toSet()
+        )
+    }
+
     // ── Nhắc nhở (Reminder) ─────────────────────────────────────────────────
     suspend fun setReminder(noteId: Long, reminderAt: Long?) = dao.setReminder(noteId, reminderAt)
     suspend fun getActiveReminders(): List<Note> = dao.getActiveReminders(System.currentTimeMillis())
@@ -194,3 +261,14 @@ class NoteRepository(private val dao: NoteDao, private val applicationContext: C
         WidgetUpdater.refresh(applicationContext)
     }
 }
+
+/** Kết quả khôi phục từ file sao lưu .zip (xem NoteRepository.restoreFromBackup). */
+data class RestoreStats(
+    val imported: Int,
+    val skippedDuplicates: Int,
+    val skippedExpired: Int,
+    val newCategories: Int,
+    val lockedImported: Int,
+    /** Các ảnh nền thực sự được ghi chú mới dùng — ảnh còn lại sẽ bị dọn khỏi bộ nhớ. */
+    val usedImageUris: Set<String>
+)

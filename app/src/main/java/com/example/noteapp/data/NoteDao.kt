@@ -134,6 +134,14 @@ interface NoteDao {
     @Query("SELECT * FROM categories ORDER BY name ASC")
     fun getCategories(): Flow<List<Category>>
 
+    // ── Sao lưu .zip đầy đủ ─────────────────────────────────────────────────
+    /** Toàn bộ ghi chú, KỂ CẢ thùng rác và ghi chú bí mật — chỉ dùng cho sao lưu đầy đủ. */
+    @Query("SELECT * FROM notes ORDER BY id ASC")
+    suspend fun getAllNotesIncludingTrash(): List<Note>
+
+    @Query("SELECT * FROM categories ORDER BY name ASC")
+    suspend fun getCategoriesOnce(): List<Category>
+
     /** Lấy danh sách tên category đang có — dùng khi import để tránh tạo trùng. */
     @Query("SELECT name FROM categories")
     suspend fun getCategoryNames(): List<String>
